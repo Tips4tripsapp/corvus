@@ -1,14 +1,13 @@
 import { useRef, useState } from "react";
-import { toast } from "sonner";
 import { AlertTriangle, DatabaseBackup, Download, RotateCcw, Upload, X } from "lucide-react";
-import { api, postForm } from "../api";
+import { api, getBlob, postForm } from "../api";
 import { ErrorBox, useSubmit } from "./common";
 import { Button } from "./ui/button";
 import { Callout, Card, CardHeader, CodeBlock } from "./ui/display";
 import { ConfirmDialog } from "./ui/overlay";
 import { useResource } from "../hooks/useResource";
 import { useI18n } from "../i18n";
-import { fmtBytes, fmtDateTime, fmtNum } from "../lib/utils";
+import { download, fmtBytes, fmtDateTime, fmtNum } from "../lib/utils";
 
 interface Summary { version: string; created_at: string; db_engine: string; has_db: boolean; files: number; bytes: number; secrets: number; certs: number }
 interface RestoreStatus { state: "" | "uploaded" | "pending"; summary?: Summary; current_engine: string; current_version: string; restart_command?: string }
@@ -27,6 +26,7 @@ export function BackupCard() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const downloadSubmit = useSubmit();
   const up = useSubmit();
   const act = useSubmit();
   const st = status.data;
@@ -45,7 +45,10 @@ export function BackupCard() {
     await act.run(() => api.del("/api/backup/restore"), { success: t("restoreDiscarded"), deployed: false });
     status.reload();
   };
-  const onDownload = () => { toast.info(t("backupStarted")); };
+  const onDownload = async () => {
+    const result = await downloadSubmit.run(() => getBlob("/api/backup"), { deployed: false, silentError: true });
+    if (result) download(result.filename ?? "corvus-backup.tar.gz", result.blob);
+  };
 
   return (
     <Card>
@@ -55,10 +58,10 @@ export function BackupCard() {
         {st?.current_engine === "postgres" && <Callout tone="info">{t("backupPgNote")}</Callout>}
         <p className="text-xs text-fg-subtle">{t("backupExcluded")}</p>
         <div>
-          <a href="/api/backup" download onClick={onDownload}
-            className="inline-flex h-8 items-center gap-2 rounded-[3px] border border-transparent bg-brand-solid px-3.5 text-sm text-on-brand hover:brightness-90 dark:hover:brightness-110">
+          <Button variant="primary" loading={downloadSubmit.busy} onClick={onDownload}>
             <Download className="h-4 w-4" />{t("backupDownload")}
-          </a>
+          </Button>
+          {downloadSubmit.error != null && <ErrorBox error={downloadSubmit.error} className="mt-3" />}
         </div>
 
         <div className="border-t border-line pt-4">

@@ -1,5 +1,6 @@
 // System screens: deployments, audit log, alerts, users, SSO, API tokens, retention and
 // backup, import, and the account page.
+import { readFile } from "node:fs/promises";
 import { ADMIN, apiCall, dialog, expect, expectToast, gotoPage, openDialog, row, rowAction, saveDialog, snap, test } from "./fixtures";
 
 
@@ -321,9 +322,7 @@ test("retention settings, log files and backup", async ({ page, a11y }) => {
   await page.getByRole("radio", { name: "Off" }).click();
   await page.getByRole("main").getByRole("button", { name: "Save", exact: true }).click();
 
-  // backup: download link; restore upload validates the archive
-  const dl = page.getByRole("link", { name: "Download backup" });
-  await expect(dl).toHaveAttribute("href", "/api/backup");
+  // The restore upload validates the archive.
   const file = page.locator('input[type="file"]');
   await expect(file).toHaveAccessibleName(/.+/);
   await file.setInputFiles({ name: "not-a-backup.tar.gz", mimeType: "application/gzip", buffer: Buffer.from("this is not a backup") });
@@ -332,10 +331,17 @@ test("retention settings, log files and backup", async ({ page, a11y }) => {
   await snap(page, "backup-error");
   await a11y("retention-backup-error", { themes: ["light"] });
 
-  // a real backup, staged for restore and then cancelled
-  const res = await page.request.get("/api/backup");
-  expect(res.ok()).toBe(true);
-  await file.setInputFiles({ name: "corvus-backup.tar.gz", mimeType: "application/gzip", buffer: await res.body() });
+  // Download a real backup, stage that file for restore, then cancel.
+  const [response, archive] = await Promise.all([
+    page.waitForResponse("**/api/backup"),
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Download backup" }).click(),
+  ]);
+  expect(response.ok()).toBe(true);
+  const filename = archive.suggestedFilename();
+  expect(filename).toMatch(/^corvus-backup-.+-\d{8}-\d{6}\.tar\.gz$/);
+  expect(await response.headerValue("content-disposition")).toBe(`attachment; filename="${filename}"`);
+  await file.setInputFiles({ name: filename, mimeType: "application/gzip", buffer: await readFile(await archive.path()) });
   await page.getByRole("button", { name: "Upload and check" }).click();
   await snap(page, "backup-staged");
   await a11y("retention-backup-staged");

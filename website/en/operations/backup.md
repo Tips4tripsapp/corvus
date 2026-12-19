@@ -11,6 +11,8 @@ keys that decrypt MFA secrets and DNS tokens in the database.
 
 Open **Data retention → Backup & restore** and click **Download backup** (administrators, signed in
 with a browser; API tokens can't download backups).
+If your session has expired, the console asks you to sign in again. For other HTTP error responses
+from the backup endpoint, the console displays an error message.
 
 ![Backup & restore](../img/backup.png){ .shot }
 

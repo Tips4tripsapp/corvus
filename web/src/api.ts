@@ -91,6 +91,23 @@ export async function getText(path: string): Promise<string> {
   return text;
 }
 
+/** Reads the filename parameter sent with a download. */
+export function downloadFilename(disposition: string | null): string | null {
+  const match = disposition?.match(/(?:^|;)\s*filename\s*=\s*(?:"([^"]+)"|([^";\s]+))\s*(?:;|$)/i);
+  return match?.[1] ?? match?.[2] ?? null;
+}
+
+/** GET that returns a file and its server-supplied filename. */
+export async function getBlob(path: string): Promise<{ blob: Blob; filename: string | null }> {
+  const res = await apiFetch(path, { credentials: "same-origin" });
+  if (!res.ok) {
+    let body: ErrorBody | null = null;
+    try { body = await res.json(); } catch { /* empty or not JSON */ }
+    throw apiError(res.status, body, path);
+  }
+  return { blob: await res.blob(), filename: downloadFilename(res.headers.get("Content-Disposition")) };
+}
+
 /** Multipart POST (file upload) with the console's CSRF header; api below only sends JSON. */
 export async function postForm<T>(path: string, form: FormData): Promise<T> {
   const res = await apiFetch(path, { method: "POST", body: form, credentials: "same-origin", headers: { "X-Corvus-Request": "1", Accept: "application/json" } });
